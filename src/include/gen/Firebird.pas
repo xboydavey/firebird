@@ -4089,6 +4089,10 @@ const
 	isc_dpb_upgrade_db = byte(97);
 	isc_dpb_parallel_workers = byte(100);
 	isc_dpb_worker_attach = byte(101);
+	isc_dpb_tls_subject = byte(240);
+	isc_dpb_tls_issuer = byte(241);
+	isc_dpb_tls_serial = byte(242);
+	isc_dpb_tls_user = byte(243);
 	isc_dpb_max_blob_cache_size = byte(103);
 	isc_dpb_max_inline_blob_size = byte(104);
 	isc_dpb_address = byte(1);
@@ -4098,6 +4102,7 @@ const
 	isc_dpb_addr_crypt = byte(4);
 	isc_dpb_addr_flag_conn_compressed = $01;
 	isc_dpb_addr_flag_conn_encrypted = $02;
+	isc_dpb_addr_flag_conn_tls = $40;
 	isc_dpb_pages = byte(1);
 	isc_dpb_records = byte(2);
 	isc_dpb_indices = byte(4);
@@ -4181,6 +4186,10 @@ const
 	isc_spb_os_user = byte(122);
 	isc_spb_config = byte(123);
 	isc_spb_expected_db = byte(124);
+	isc_spb_tls_subject = byte(240);
+	isc_spb_tls_issuer = byte(241);
+	isc_spb_tls_serial = byte(242);
+	isc_spb_tls_user = byte(243);
 	isc_action_svc_backup = byte(1);
 	isc_action_svc_restore = byte(2);
 	isc_action_svc_repair = byte(3);

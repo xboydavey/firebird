@@ -392,6 +392,17 @@ void Config::checkValues()
 		}
 	}
 
+	strVal = values[KEY_WIRE_TLS].strVal;
+	if (strVal)
+	{
+		NoCaseString wireTls(strVal);
+		if (wireTls != "DISABLED" && wireTls != "ENABLED" && wireTls != "REQUIRED")
+		{
+			// user-provided value is invalid - fail to default
+			values[KEY_WIRE_TLS] = defaults[KEY_WIRE_TLS];
+		}
+	}
+
 	strVal = values[KEY_SERVER_MODE].strVal;
 	if (strVal && !fb_utils::bootBuild())
 	{
@@ -726,6 +737,39 @@ int Config::getWireCrypt(WireCryptMode wcMode) const
 	}
 
 	return wcMode == WC_CLIENT ? WIRE_CRYPT_ENABLED : WIRE_CRYPT_REQUIRED;
+}
+
+int Config::getWireTls() const
+{
+	DECLARE_PER_DB_KEY(KEY_WIRE_TLS);
+
+	const char* wt = getStr(key);
+	if (wt)
+	{
+		NoCaseString wireTls(wt);
+		if (wireTls == "ENABLED")
+			return WIRE_TLS_ENABLED;
+		if (wireTls == "REQUIRED")
+			return WIRE_TLS_REQUIRED;
+	}
+
+	return WIRE_TLS_DISABLED;
+}
+
+bool Config::getTlsClientCertificateRequired() const
+{
+	DECLARE_PER_DB_KEY(KEY_TLS_CLIENT_CERTIFICATE);
+
+	const char* v = getStr(key);
+	return v && NoCaseString(v) == "REQUIRED";
+}
+
+bool Config::getTlsCertificateUserMatch() const
+{
+	DECLARE_PER_DB_KEY(KEY_TLS_CERTIFICATE_USER);
+
+	const char* v = getStr(key);
+	return v && NoCaseString(v) == "MATCH";
 }
 
 bool Config::getUseFileSystemCache(bool* pPresent) const

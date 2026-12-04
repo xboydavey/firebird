@@ -25,6 +25,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "ibase.h"
+#include "../remote/wire_tls.h"
 #include "../remote/remote.h"
 #include "../common/file_params.h"
 #include "../common/gdsassert.h"
@@ -1496,17 +1497,24 @@ ICryptKey* SrvAuthBlock::newKey(CheckStatusWrapper* status)
 void rem_port::versionInfo(string& version) const
 {
 	version.printf("%s/%s", FB_VERSION, port_version->str_data);
+
+	// the connection's options after ':' -- C wire crypt, Z compression, T TLS (WireTls)
+	const bool tls = port_tls != NULL;
 #ifndef WIRE_COMPRESS_SUPPORT
+	if (port_crypt_plugin || tls)
+		version += ':';
 	if (port_crypt_plugin)
-		version += ":C";
+		version += 'C';
 #else
-	if (port_crypt_plugin || port_compressed)
+	if (port_crypt_plugin || port_compressed || tls)
 		version += ':';
 	if (port_crypt_plugin)
 		version += 'C';
 	if (port_compressed)
 		version += 'Z';
 #endif
+	if (tls)
+		version += 'T';
 }
 
 
@@ -1516,6 +1524,7 @@ static InitInstance<ZLib> zlib;
 
 rem_port::~rem_port()
 {
+	WireTls::release(port_tls);
 	delete port_srv_auth;
 	delete port_srv_auth_block;
 	delete port_version;
