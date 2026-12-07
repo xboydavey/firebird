@@ -26,6 +26,10 @@
  *
  *  OpenSSL 3 is used through its public API only, unmodified; with the OpenSSL FIPS provider configured
  *  (openssl.cnf), every algorithm comes from the validated module.
+ *
+ *  OpenSSL is not linked: libssl / libcrypto 3 are loaded at run time (ModuleLoader) on the first TLS connection, so
+ *  a Firebird without OpenSSL installed starts and serves plain connections, and refuses a TLS connection with the
+ *  reason. The OpenSSL headers are optional at build time (HAVE_OPENSSL_SSL_H): without them there is no TLS.
  */
 
 #ifndef REMOTE_WIRE_TLS_H

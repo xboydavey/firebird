@@ -6,7 +6,7 @@ Description:
   The feature carries the Firebird remote protocol inside a TLS session (OpenSSL 3), between
 the client library and the server, and on the auxiliary (event) channel. It is an alternative
 to WireCrypt (Arc4 / ChaCha after SRP) for sites that must use standard, approved cryptography
-(TLS 1.2 / 1.3 with AES-GCM and ECDHE on the NIST curves), authenticate the server with an X.509
+(TLS 1.3, optionally 1.2, with AES-GCM and ECDHE on the NIST curves), authenticate the server with an X.509
 certificate, and optionally authenticate the client with a certificate as well.
 
   The feature is off by default. With WireTls = Disabled on both sides nothing changes: the
@@ -91,6 +91,11 @@ the isc_dpb_config / isc_spb_config parameter):
       carry the certificate user and are not refused. Local (embedded) connections are not
       checked.
 
+  TlsMinVersion = 1.3 | 1.2                               default 1.3
+      The oldest TLS version accepted, on both sides. 1.2 adds TLS 1.2 for peers without TLS
+      1.3 (for example older Windows), with the same ECDHE / AES-GCM limits. A peer that offers
+      only an older version is refused, and the reason names this setting.
+
   The certificate, key, CA and CRL files are read again when they change: the next connection
 uses the new files, without a restart. Certificate files are read through OpenSSL BIOs (no C
 FILE*), so the Windows client DLL needs no OPENSSL_Applink.
@@ -99,8 +104,17 @@ FILE*), so the Windows client DLL needs no OPENSSL_Applink.
 Cryptography:
 
   TLS 1.3: TLS_AES_256_GCM_SHA384, TLS_AES_128_GCM_SHA256.
-  TLS 1.2: ECDHE-ECDSA-AES256-GCM-SHA384, ECDHE-RSA-AES256-GCM-SHA384.
-  Key agreement: P-384, P-256. Nothing older than TLS 1.2 is offered or accepted.
+  TLS 1.2 (only with TlsMinVersion = 1.2): ECDHE-ECDSA-AES256-GCM-SHA384, ECDHE-RSA-AES256-GCM-SHA384.
+  Key agreement: P-384, P-256. Nothing older than TLS 1.2 is ever offered or accepted.
+
+  Handshake cost: a full TLS 1.3 handshake takes one round trip. Session resumption is on: the
+client keeps the last session per server (and per TLS settings) and offers it on the next
+connection, which then skips the certificate exchange but still agrees a fresh ECDHE key
+(psk_dhe_ke; key exchange without ECDHE is not allowed). The server issues one ticket per
+handshake, valid 10 minutes -- the longest time a session made before a certificate was
+revoked can be resumed. A session is used once, a connection that ended without close_notify
+leaves no resumable session, and the client forgets all sessions when its certificate, CA or
+CRL files change. 0-RTT early data is never sent or accepted: it can be replayed.
 
   Every TLS context is created in a private OpenSSL library context. When the file
 ssl/firebird-openssl.cnf exists in the Firebird configuration directory (the name is provisional),

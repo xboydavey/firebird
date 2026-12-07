@@ -26,6 +26,7 @@
 #ifndef WIN_NT	// the socketpair harness is POSIX; the TLS code itself is shared with Windows
 
 #include "firebird.h"
+#ifdef HAVE_OPENSSL_SSL_H	// built without OpenSSL: no TLS to test
 #include "boost/test/unit_test.hpp"
 #include "../remote/wire_tls.h"
 #include "../common/config/config.h"
@@ -34,6 +35,7 @@
 #include <openssl/evp.h>
 #include <openssl/x509v3.h>
 #include <openssl/pem.h>
+#include <openssl/ssl.h>
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -216,6 +218,10 @@ struct TlsPair
 
 	~TlsPair()
 	{
+		// as the wire layer ends a connection (inet.cpp): close_notify, then free. A session whose connection ended
+		// without close_notify is not resumable (OpenSSL), so SessionResumptionTest depends on this order.
+		WireTls::notifyClose(client);
+		WireTls::notifyClose(server);
 		WireTls::release(client);
 		WireTls::release(server);
 		for (int f : fd)
@@ -359,7 +365,91 @@ BOOST_AUTO_TEST_CASE(ServerOnlyCertificateNotPresentedTest)
 	BOOST_CHECK(!WireTls::peerIdentity(p.server, subject, issuer, serial, user));
 }
 
+// TlsMinVersion: TLS 1.3 by default; a TLS 1.2-only client is refused unless the server allows 1.2 (then AES-GCM only)
+BOOST_AUTO_TEST_CASE(MinVersionTest)
+{
+	{
+		TlsPair p(serverConf(), "WireTls = Required\nTlsCaFile = " + pki().path("ca.pem") + "\n");
+		BOOST_REQUIRE_MESSAGE(p.connected(), "client: " << p.clientErr.c_str() << " server: " << p.serverErr.c_str());
+		BOOST_CHECK_MESSAGE(WireTls::describe(p.client).find("TLSv1.3") == 0, WireTls::describe(p.client).c_str());
+	}
+	for (const bool allow12 : {false, true})
+	{
+		int fd[2];
+		BOOST_REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, fd) == 0);
+		RefPtr<const Config> sc = makeConfig(serverConf(allow12 ? "TlsMinVersion = 1.2\n" : ""));
+		WireTls::Session* server = nullptr;
+		string serverErr;
+		std::thread srv([&] { server = WireTls::serverStart(fd[1], sc, 10, serverErr); });
+
+		SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());		// a client that speaks TLS 1.2 only
+		SSL_CTX_set_max_proto_version(ctx, TLS1_2_VERSION);
+		SSL* ssl = SSL_new(ctx);
+		SSL_set_fd(ssl, fd[0]);
+		const bool ok = SSL_connect(ssl) == 1;
+		if (!ok)
+			shutdown(fd[0], SHUT_RDWR);
+		srv.join();
+
+		BOOST_CHECK_EQUAL(ok, allow12);
+		BOOST_CHECK_EQUAL(server != nullptr, allow12);
+		if (allow12 && ok)
+		{
+			BOOST_CHECK_EQUAL(std::string(SSL_get_version(ssl)), "TLSv1.2");
+			BOOST_CHECK(std::string(SSL_get_cipher_name(ssl)).find("GCM") != std::string::npos);
+		}
+		if (!allow12)
+			BOOST_CHECK_MESSAGE(serverErr.find("TlsMinVersion") != string::npos, serverErr.c_str());
+		SSL_free(ssl);
+		SSL_CTX_free(ctx);
+		WireTls::release(server);
+		close(fd[0]);
+		close(fd[1]);
+	}
+}
+
+// a reconnect to the same server resumes the session (no certificate exchange, fresh ECDHE); a session is used once;
+// no early data either way
+BOOST_AUTO_TEST_CASE(SessionResumptionTest)
+{
+	const char* host = "resume.localhost";		// a server name no other test uses: no session from earlier tests
+	auto exchange = [](TlsPair& p)
+	{
+		// the client receives the server's ticket with the first data it reads (TLS 1.3 sends it after the handshake)
+		const char pong[] = "op_accept";
+		BOOST_REQUIRE_EQUAL(WireTls::send(p.server, pong, sizeof(pong)), (int) sizeof(pong));
+		char buf[64] = {0};
+		int n;
+		while ((n = WireTls::recv(p.client, buf, sizeof(buf))) < 0 && errno == EINTR)
+			;
+		BOOST_REQUIRE_EQUAL(n, (int) sizeof(pong));
+	};
+	std::string first, second, third;
+	{
+		// the certificate names "localhost" only, so this server name needs a client without name checking
+		TlsPair p(serverConf(), "WireTls = Required\n", host);
+		BOOST_REQUIRE_MESSAGE(p.connected(), "client: " << p.clientErr.c_str() << " server: " << p.serverErr.c_str());
+		first = WireTls::describe(p.client).c_str();
+		exchange(p);
+	}
+	{
+		TlsPair p(serverConf(), "WireTls = Required\n", host);
+		BOOST_REQUIRE(p.connected());
+		second = WireTls::describe(p.client).c_str();
+		BOOST_CHECK(WireTls::describe(p.server).find("resumed") != string::npos);
+	}
+	{
+		TlsPair p(serverConf(), "WireTls = Required\n", host);	// the ticket was used and no new one was read
+		BOOST_REQUIRE(p.connected());
+		third = WireTls::describe(p.client).c_str();
+	}
+	BOOST_CHECK_MESSAGE(first.find("resumed") == std::string::npos, first);
+	BOOST_CHECK_MESSAGE(second.find("resumed") != std::string::npos, second);
+	BOOST_CHECK_MESSAGE(third.find("resumed") == std::string::npos, third);
+}
+
 BOOST_AUTO_TEST_SUITE_END()	// WireTlsSuite
 BOOST_AUTO_TEST_SUITE_END()	// RemoteSuite
 
+#endif // HAVE_OPENSSL_SSL_H
 #endif // WIN_NT

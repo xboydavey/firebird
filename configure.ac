@@ -982,10 +982,12 @@ dnl setting ICU_OK here is done to only avoid default action
 AC_CHECK_LIB(icuuc, main, ICU_OK=yes, AC_MSG_ERROR(ICU support not found - please install development ICU package))
 fi
 
-dnl check for OpenSSL 3 (WireTls: TLS under the wire protocol, src/remote/wire_tls.cpp)
-AC_CHECK_HEADER(openssl/ssl.h,,AC_MSG_ERROR(OpenSSL headers not found - please install the development OpenSSL 3 package (needed by WireTls)))
-AC_CHECK_LIB(crypto, EVP_CIPHER_fetch,,AC_MSG_ERROR(OpenSSL 3 libcrypto not found - please install the development OpenSSL 3 package (needed by WireTls)))
-AC_CHECK_LIB(ssl, SSL_CTX_new,,AC_MSG_ERROR(OpenSSL libssl not found - please install the development OpenSSL 3 package (needed by WireTls)))
+dnl check for the OpenSSL 3 headers (WireTls: TLS under the wire protocol, src/remote/wire_tls.cpp). Optional, and nothing
+dnl is LINKED: libssl / libcrypto 3 are loaded at run time on the first TLS connection. Without the headers Firebird builds
+dnl without TLS (a TLS connection is refused with the reason; plain connections are unchanged).
+TLS_TEST_LIBS=
+AC_CHECK_HEADERS(openssl/ssl.h,TLS_TEST_LIBS="-lssl -lcrypto",AC_MSG_WARN(OpenSSL 3 headers not found - building without WireTls (install the development OpenSSL 3 package for TLS)))
+AC_SUBST(TLS_TEST_LIBS)
 
 dnl check for tommath presence
 if test "$TOMMATH_BUILD" = "Y"; then

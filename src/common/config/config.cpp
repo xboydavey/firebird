@@ -403,6 +403,13 @@ void Config::checkValues()
 		}
 	}
 
+	strVal = values[KEY_TLS_MIN_VERSION].strVal;
+	if (strVal && strcmp(strVal, "1.2") != 0 && strcmp(strVal, "1.3") != 0)
+	{
+		// user-provided value is invalid - fail to default (1.3)
+		values[KEY_TLS_MIN_VERSION] = defaults[KEY_TLS_MIN_VERSION];
+	}
+
 	strVal = values[KEY_SERVER_MODE].strVal;
 	if (strVal && !fb_utils::bootBuild())
 	{
@@ -770,6 +777,14 @@ bool Config::getTlsCertificateUserMatch() const
 
 	const char* v = getStr(key);
 	return v && NoCaseString(v) == "MATCH";
+}
+
+bool Config::getTlsAllow12() const
+{
+	DECLARE_PER_DB_KEY(KEY_TLS_MIN_VERSION);
+
+	const char* v = getStr(key);
+	return v && strcmp(v, "1.2") == 0;
 }
 
 bool Config::getUseFileSystemCache(bool* pPresent) const

@@ -206,6 +206,7 @@ enum ConfigKey
 	KEY_TLS_CLIENT_CERTIFICATE,
 	KEY_TLS_CRL_FILE,
 	KEY_TLS_CERTIFICATE_USER,
+	KEY_TLS_MIN_VERSION,
 	MAX_CONFIG_KEY		// keep it last
 };
 
@@ -334,7 +335,8 @@ constexpr ConfigEntry entries[MAX_CONFIG_KEY] =
 	{TYPE_STRING,	"TlsCaFile",				false,	nullptr},		// PEM CA bundle: client verifies the server (and its name) against it; server verifies client certificates
 	{TYPE_STRING,	"TlsClientCertificate",		false,	"Optional"},	// server: Optional | Required (a client certificate from TlsCaFile or no connection)
 	{TYPE_STRING,	"TlsCrlFile",				false,	nullptr},		// PEM certificate revocation lists, checked for every certificate in the chain
-	{TYPE_STRING,	"TlsCertificateUser",		false,	"Any"}			// engine: Any | Match (the login must equal the client certificate's CN)
+	{TYPE_STRING,	"TlsCertificateUser",		false,	"Any"},			// engine: Any | Match (the login must equal the client certificate's CN)
+	{TYPE_STRING,	"TlsMinVersion",			false,	"1.3"}			// the oldest TLS version accepted: 1.3 | 1.2 (1.2 = ECDHE with AES-GCM only)
 };
 
 
@@ -633,6 +635,8 @@ public:
 	CONFIG_GET_PER_DB_STR(getTlsCrlFile, KEY_TLS_CRL_FILE);
 
 	bool getTlsCertificateUserMatch() const;		// TlsCertificateUser = Match
+
+	bool getTlsAllow12() const;		// TlsMinVersion = 1.2 (default 1.3)
 
 	CONFIG_GET_PER_DB_BOOL(getRemoteAccess, KEY_REMOTE_ACCESS);
 
