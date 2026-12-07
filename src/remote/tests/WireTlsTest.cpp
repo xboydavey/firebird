@@ -26,7 +26,7 @@
 #ifndef WIN_NT	// the socketpair harness is POSIX; the TLS code itself is shared with Windows
 
 #include "firebird.h"
-#ifdef HAVE_OPENSSL_SSL_H	// built without OpenSSL: no TLS to test
+#ifdef HAVE_WIRE_TLS_TESTS	// OpenSSL headers found and not a cross build (the tests link OpenSSL to make certificates)
 #include "boost/test/unit_test.hpp"
 #include "../remote/wire_tls.h"
 #include "../common/config/config.h"
@@ -451,5 +451,5 @@ BOOST_AUTO_TEST_CASE(SessionResumptionTest)
 BOOST_AUTO_TEST_SUITE_END()	// WireTlsSuite
 BOOST_AUTO_TEST_SUITE_END()	// RemoteSuite
 
-#endif // HAVE_OPENSSL_SSL_H
+#endif // HAVE_WIRE_TLS_TESTS
 #endif // WIN_NT
