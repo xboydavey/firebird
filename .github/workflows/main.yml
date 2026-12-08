@@ -132,7 +132,7 @@ jobs:
           fetch-depth: 10
 
       - name: Prepare
-        run: apk update && apk --no-cache --update add build-base libtool git autoconf automake cmake zlib-dev icu-dev icu-data-full ncurses-dev libedit-dev linux-headers tar sed
+        run: apk update && apk --no-cache --update add build-base libtool git autoconf automake cmake zlib-dev icu-dev icu-data-full ncurses-dev libedit-dev linux-headers tar sed openssl-dev
 
       - name: Adjust snapshot build number
         uses: ./.github/actions/adjust-snapshot-buildno
@@ -192,6 +192,9 @@ jobs:
           if "%PLATFORM%" == "x64" set FB_PROCESSOR_ARCHITECTURE=AMD64
           if "%PLATFORM%" == "x86" set FB_VS_ARCH=x86
           if "%PLATFORM%" == "x86" set FB_PROCESSOR_ARCHITECTURE=x86
+          rem tls-master-ci: OpenSSL 3 headers for the TLS code (ci-openssl, generated per target; nothing links them)
+          if "%PLATFORM%" == "x64" set OPENSSL_DIR=%GITHUB_WORKSPACE%\ci-openssl\win64
+          if "%PLATFORM%" == "x86" set OPENSSL_DIR=%GITHUB_WORKSPACE%\ci-openssl\win32
           call "%VS_SCRIPT%" -arch=%FB_VS_ARCH%
           cd builds\win32
           call run_all.bat
@@ -241,6 +244,8 @@ jobs:
           set INNO6_SETUP_PATH=C:\Program Files (x86)\Inno Setup 6
           set FB_VS_ARCH=arm64
           set FB_PROCESSOR_ARCHITECTURE=ARM64
+          rem tls-master-ci: OpenSSL 3 headers for the TLS code
+          set OPENSSL_DIR=%GITHUB_WORKSPACE%\ci-openssl\winarm64
           call "%VS_SCRIPT%" -arch=%FB_VS_ARCH%
           cd builds\win32
           call run_all.bat PDB
@@ -422,7 +427,7 @@ jobs:
 
       - name: Prepare - Install tools
         run: |
-          brew install --quiet automake autoconf-archive libtool ninja
+          brew install --quiet automake autoconf-archive libtool ninja openssl@3
 
       - name: Restore vcpkg cache
         uses: actions/cache/restore@v4
@@ -438,7 +443,7 @@ jobs:
           export LIBTOOLIZE=glibtoolize
           export LIBTOOL=glibtool
 
-          ./autogen.sh --with-builtin-tommath --with-builtin-tomcrypt
+          ./autogen.sh --with-builtin-tommath --with-builtin-tomcrypt --with-openssl=$(brew --prefix openssl@3)
           make -j4
           make tests -j4
           make run_tests

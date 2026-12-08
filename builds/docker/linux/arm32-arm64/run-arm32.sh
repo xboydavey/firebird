@@ -3,6 +3,8 @@ mkdir -p `pwd`/../../../../gen
 docker run --platform arm --rm \
 	-e CTNG_UID=${CTNG_UID:-$(id -u)} \
 	-e CTNG_GID=${CTNG_GID:-$(id -g)} \
+	-e CPPFLAGS=-I/firebird/ci-openssl/arm32/include \
+	-e CXXFLAGS=-I/firebird/ci-openssl/arm32/include \
 	-v `pwd`/../../../..:/firebird:ro \
 	-v `pwd`/../../../../gen:/home/ctng/firebird-build/gen \
 	-t firebirdsql/firebird-builder-linux:fb6-arm32-ng-v2
