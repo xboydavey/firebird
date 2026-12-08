@@ -1215,7 +1215,7 @@ typedef rem_port* (*t_port_connect)(rem_port*, PACKET*);
 
 typedef Firebird::RefPtr<rem_port> RemPortPtr;
 
-namespace WireTls { struct Session; }
+namespace Tls { struct Session; }
 const UCHAR PORT_TLS_UNDECIDED = 0;
 const UCHAR PORT_TLS_PLAIN = 1;
 const UCHAR PORT_TLS_ACTIVE = 2;
@@ -1273,7 +1273,7 @@ struct rem_port : public Firebird::GlobalStorage, public Firebird::RefCounted
 	SLONG			port_dummy_packet_interval; // keep alive dummy packet interval
 	SLONG			port_dummy_timeout;	// time remaining until keepalive packet
 	SOCKET			port_handle;		// handle for INET socket
-	WireTls::Session* port_tls;			// TLS session under the wire protocol (wire_tls.h); NULL = plain
+	Tls::Session* port_tls;			// TLS session under the wire protocol (tls.h); NULL = plain
 	Firebird::string port_tls_user;		// the login this client connection was opened for (per-login certificates: %u)
 	UCHAR			port_tls_state;		// PORT_TLS_UNDECIDED (a server port before its first byte) / PLAIN / ACTIVE
 	SOCKET			port_channel;		// handle for connection (from by OS)

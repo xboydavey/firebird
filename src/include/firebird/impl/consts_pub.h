@@ -133,7 +133,7 @@
 #define isc_dpb_parallel_workers		 100
 #define isc_dpb_worker_attach			 101
 
-/* the verified client certificate of a TLS connection (WireTls). Set by the remote server only -- it removes
+/* the verified client certificate of a TLS connection (Tls). Set by the remote server only -- it removes
    any a client sends, as it does isc_dpb_address_path. High numbers, clear of the upstream tags. */
 #define isc_dpb_tls_subject			 240
 #define isc_dpb_tls_issuer			 241
@@ -201,7 +201,7 @@
 /* possible addr flags */
 #define isc_dpb_addr_flag_conn_compressed	0x01
 #define isc_dpb_addr_flag_conn_encrypted	0x02
-/* the connection runs inside TLS (WireTls); a high bit, clear of the upstream flags */
+/* the connection runs inside TLS (Tls); a high bit, clear of the upstream flags */
 #define isc_dpb_addr_flag_conn_tls		0x40
 
 /*********************************/
@@ -333,7 +333,7 @@
 #define isc_spb_os_user                   122
 #define isc_spb_config					  123
 #define isc_spb_expected_db				  124
-/* as isc_dpb_tls_* (WireTls client certificate; remote server only) */
+/* as isc_dpb_tls_* (Tls client certificate; remote server only) */
 #define isc_spb_tls_subject			  240
 #define isc_spb_tls_issuer			  241
 #define isc_spb_tls_serial			  242

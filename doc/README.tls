@@ -1,4 +1,4 @@
-  TLS under the wire protocol (WireTls).
+  TLS under the wire protocol (Tls).
 
 
 Description:
@@ -9,17 +9,17 @@ to WireCrypt (Arc4 / ChaCha after SRP) for sites that must use standard, approve
 (TLS 1.3, optionally 1.2, with AES-GCM and ECDHE on the NIST curves), authenticate the server with an X.509
 certificate, and optionally authenticate the client with a certificate as well.
 
-  The feature is off by default. With WireTls = Disabled on both sides nothing changes: the
+  The feature is off by default. With Tls = Disabled on both sides nothing changes: the
 same bytes go over the wire as before, and an unchanged client or server interoperates
 exactly as it does today.
 
-  WireTls and WireCrypt are independent. With TLS, WireCrypt may be Disabled; if both are on,
+  Tls and WireCrypt are independent. With TLS, WireCrypt may be Disabled; if both are on,
 the wire-crypt layer runs inside the TLS session.
 
 
 How it works:
 
-- Client: when WireTls is Enabled or Required, the client starts a TLS handshake right after
+- Client: when Tls is Enabled or Required, the client starts a TLS handshake right after
   the TCP connect, before op_connect. Enabled falls back to a plain connection if the server
   does not answer TLS; Required never falls back (the connection fails and the status vector
   says why).
@@ -36,15 +36,16 @@ How it works:
   buffered inside the TLS layer as readable.
 - Writes to a closed peer return an error (MSG_NOSIGNAL), as on plain connections; they never
   raise SIGPIPE.
-- Windows: with WireTls = Required the server does not start the XNET (local shared memory)
-  listener and logs why. XNET cannot carry TLS, so a local client could otherwise connect
-  without TLS or without a certificate.
+- Windows: XNET (local shared memory) is unchanged and does not carry TLS. Tls applies to
+  TCP connections only, so a local XNET client is not asked for TLS or a client certificate,
+  whatever Tls says. A server that must accept TLS connections only is started with -i
+  (TCP only); without -i or -x it listens on both, as before.
 
 
 Settings (firebird.conf; the per-connection ones may also be given in databases.conf or in
 the isc_dpb_config / isc_spb_config parameter):
 
-  WireTls = Disabled | Enabled | Required                default Disabled, per connection
+  Tls = Disabled | Enabled | Required                default Disabled, per connection
 
       Server  Disabled  plain connections only (unchanged behaviour)
               Enabled   TLS and plain clients on the same port
@@ -54,7 +55,7 @@ the isc_dpb_config / isc_spb_config parameter):
               Required  TLS or no connection
 
   TlsCertificateFile = <file>                             per connection
-      The certificate chain (PEM) this side presents. Required on a server with WireTls
+      The certificate chain (PEM) this side presents. Required on a server with Tls
       Enabled or Required. Optional on a client (a client certificate). On a client, %u is
       replaced with the login in lower case, so one configuration can serve several logins,
       each with its own certificate. A client presents the certificate only when its extended
@@ -147,9 +148,9 @@ Compatibility (old = unchanged Firebird 5.0.4; new = with this feature):
                                   old server    new server   new server   new server
                                                 Disabled     Enabled      Required
   old client                      plain         plain        plain        refused
-  new client, WireTls Disabled    plain         plain        plain        refused
-  new client, WireTls Enabled     plain         plain        TLS          TLS
-  new client, WireTls Required    refused       refused      TLS          TLS
+  new client, Tls Disabled    plain         plain        plain        refused
+  new client, Tls Enabled     plain         plain        TLS          TLS
+  new client, Tls Required    refused       refused      TLS          TLS
 
   "refused" means the connection fails with an error that names the reason; a refusal on a
 Required server is logged with the client's address. All 18 combinations, including the
@@ -159,7 +160,7 @@ exact refusal texts, are covered by an automated test.
 Example (server with TLS required and client certificates bound to logins):
 
   firebird.conf on the server:
-    WireTls = Required
+    Tls = Required
     TlsCertificateFile = /opt/firebird/tls/server.pem
     TlsKeyFile = /opt/firebird/tls/server.key
     TlsCaFile = /opt/firebird/tls/ca.pem
@@ -168,7 +169,7 @@ Example (server with TLS required and client certificates bound to logins):
     TlsCertificateUser = Match
 
   firebird.conf on the client:
-    WireTls = Required
+    Tls = Required
     TlsCaFile = /etc/firebird/tls/ca.pem
     TlsCertificateFile = /etc/firebird/tls/users/%u.pem
     TlsKeyFile = /etc/firebird/tls/users/%u.key
@@ -185,5 +186,6 @@ clientAuth extended key usage.
 
 Limitations:
 
-- XNET (Windows local protocol) cannot carry TLS; with Required it is switched off.
+- XNET (Windows local protocol) cannot carry TLS and is not affected by Tls; use -i to
+  accept TCP (and so TLS) connections only.
 - The TLS layer needs OpenSSL 3.0 or later on both sides.

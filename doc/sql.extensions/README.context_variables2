@@ -67,7 +67,7 @@ Usage:
    WIRE_CRYPT_PLUGIN            | If connection is encrypted - returns name of current plugin,
                                 | otherwise NULL.
                                 |
-   WIRE_TLS                     | TLS status of current connection (WireTls in firebird.conf).
+   WIRE_TLS                     | TLS status of current connection (Tls in firebird.conf).
                                 | Value is the same as for compression status above.
                                 |
    WIRE_TLS_SUBJECT             | The client certificate of current TLS connection, when the

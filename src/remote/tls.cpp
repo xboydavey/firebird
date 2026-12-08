@@ -1,7 +1,7 @@
 /*
  *	PROGRAM:	Remote interface
- *	MODULE:		wire_tls.cpp
- *	DESCRIPTION:	Native TLS under the wire protocol -- see wire_tls.h
+ *	MODULE:		tls.cpp
+ *	DESCRIPTION:	Native TLS under the wire protocol -- see tls.h
  *
  *  The contents of this file are subject to the Initial
  *  Developer's Public License Version 1.0 (the "License");
@@ -16,7 +16,7 @@
  */
 
 #include "firebird.h"
-#include "../remote/wire_tls.h"
+#include "../remote/tls.h"
 #include "../common/config/config.h"
 #include "../common/classes/locks.h"
 #include "../common/classes/GenericMap.h"
@@ -189,13 +189,13 @@ public:
 		ssl = crypto ? ModuleLoader::fixAndLoadModule(st, sslName) : nullptr;
 		if (!crypto || !ssl)
 		{
-			err.printf("WireTls: OpenSSL 3 is not installed (%s cannot be loaded)", crypto ? sslName.c_str() : cryptoName.c_str());
+			err.printf("Tls: OpenSSL 3 is not installed (%s cannot be loaded)", crypto ? sslName.c_str() : cryptoName.c_str());
 			return;
 		}
 #define SB_OSSL_FIND(n) \
 		if (!(ossl.n = (decltype(ossl.n)) sym(st, #n))) \
 		{ \
-			err.printf("WireTls: %s has no %s (OpenSSL 3 is needed)", sslName.c_str(), #n); \
+			err.printf("Tls: %s has no %s (OpenSSL 3 is needed)", sslName.c_str(), #n); \
 			return; \
 		}
 		SB_OSSL_FUNCS(SB_OSSL_FIND)
@@ -322,7 +322,7 @@ InitInstance<OsslLib> osslLib;
 #define X509_verify_cert_error_string ossl.X509_verify_cert_error_string
 #endif // HAVE_OPENSSL_SSL_H
 
-namespace WireTls {
+namespace Tls {
 
 #ifdef HAVE_OPENSSL_SSL_H
 struct Session
@@ -530,7 +530,7 @@ void initOnce()
 		libCtx = OSSL_LIB_CTX_new();
 		if (!libCtx || !OSSL_LIB_CTX_load_config(libCtx, cnf.c_str()))
 		{
-			libCtxErr->printf("WireTls: the OpenSSL configuration %s does not load", cnf.c_str());
+			libCtxErr->printf("Tls: the OpenSSL configuration %s does not load", cnf.c_str());
 			for (unsigned long e; (e = ERR_get_error()) != 0; )
 			{
 				char buf[256];
@@ -623,7 +623,7 @@ bool perUserPath(const char* path, const char* user, string& out, string& err)
 	login.lower();
 	if (login.isEmpty())
 	{
-		err.printf("WireTls: %s names a certificate per login (%%u), but this connection has no user name", path);
+		err.printf("Tls: %s names a certificate per login (%%u), but this connection has no user name", path);
 		return false;
 	}
 	for (FB_SIZE_T i = 0; i < login.length(); ++i)
@@ -631,7 +631,7 @@ bool perUserPath(const char* path, const char* user, string& out, string& err)
 		const char c = login[i];
 		if (!(isalnum((unsigned char) c) || c == '_' || c == '$' || c == '-' || c == '.') || (c == '.' && i == 0))
 		{
-			err.printf("WireTls: the login \"%s\" cannot name a certificate file", login.c_str());
+			err.printf("Tls: the login \"%s\" cannot name a certificate file", login.c_str());
 			return false;
 		}
 	}
@@ -686,7 +686,7 @@ SSL_CTX* getContext(bool server, const Config* conf, string& err, const char* us
 
 	if (server && !cert)
 	{
-		err = "WireTls: TlsCertificateFile is not set -- the server has no certificate to present";
+		err = "Tls: TlsCertificateFile is not set -- the server has no certificate to present";
 		return nullptr;
 	}
 
@@ -696,7 +696,7 @@ SSL_CTX* getContext(bool server, const Config* conf, string& err, const char* us
 
 	if (needClientCert && !ca)
 	{
-		err = "WireTls: TlsClientCertificate = Required needs TlsCaFile -- the authorities whose client certificates are accepted";
+		err = "Tls: TlsClientCertificate = Required needs TlsCaFile -- the authorities whose client certificates are accepted";
 		return nullptr;
 	}
 
@@ -723,7 +723,7 @@ SSL_CTX* getContext(bool server, const Config* conf, string& err, const char* us
 	SSL_CTX* ctx = SSL_CTX_new_ex(libCtx, nullptr, server ? TLS_server_method() : TLS_client_method());
 	if (!ctx)
 	{
-		err = sslErrors("WireTls: SSL_CTX_new");
+		err = sslErrors("Tls: SSL_CTX_new");
 		return nullptr;
 	}
 	// TLS 1.3 only (TlsMinVersion = 1.2: also TLS 1.2, with the same AES-GCM / ECDHE limits below); no compression; no
@@ -756,13 +756,13 @@ SSL_CTX* getContext(bool server, const Config* conf, string& err, const char* us
 		SSL_CTX_set_cipher_list(ctx, "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384") == 1 &&
 		SSL_CTX_set1_groups_list(ctx, "P-384:P-256") == 1;
 	if (!ok)
-		err = sslErrors("WireTls: cipher suites / groups");
+		err = sslErrors("Tls: cipher suites / groups");
 	// a missing or unreadable file is named plainly (OpenSSL says only "No such file or directory")
 	for (const char* f : {cert, key, ca, crl})
 	{
 		if (ok && f && access(f, R_OK) != 0)
 		{
-			err.printf("WireTls: cannot read %s: %s", f, strerror(errno));
+			err.printf("Tls: cannot read %s: %s", f, strerror(errno));
 			ok = false;
 		}
 	}
@@ -778,13 +778,13 @@ SSL_CTX* getContext(bool server, const Config* conf, string& err, const char* us
 			SSL_CTX_use_PrivateKey_file(ctx, key ? key : cert, SSL_FILETYPE_PEM) == 1 &&
 			SSL_CTX_check_private_key(ctx) == 1;
 		if (!ok)
-			err = sslErrors("WireTls: certificate / key");
+			err = sslErrors("Tls: certificate / key");
 	}
 	if (ok && ca)
 	{
 		ok = SSL_CTX_load_verify_locations(ctx, ca, nullptr) == 1;
 		if (!ok)
-			err = sslErrors("WireTls: TlsCaFile");
+			err = sslErrors("Tls: TlsCaFile");
 		else if (needClientCert)	// server: no certificate from these authorities = no connection
 			SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, nullptr);
 		else	// client: the server must present a certificate from this CA; server: a client certificate is checked when sent
@@ -798,7 +798,7 @@ SSL_CTX* getContext(bool server, const Config* conf, string& err, const char* us
 		ok = lookup && X509_load_crl_file(lookup, crl, X509_FILETYPE_PEM) > 0 &&
 			X509_STORE_set_flags(store, X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL) == 1;
 		if (!ok)
-			err = sslErrors("WireTls: TlsCrlFile");
+			err = sslErrors("Tls: TlsCrlFile");
 	}
 	if (!ok)
 	{
@@ -905,7 +905,7 @@ Session* clientStart(SOCKET s, const char* verifyName, const Config* conf, unsig
 	SSL* ssl = SSL_new(ctx);
 	if (!ssl || !bindSocket(ssl, s))
 	{
-		err = sslErrors("WireTls: SSL_new");
+		err = sslErrors("Tls: SSL_new");
 		if (ssl)
 			SSL_free(ssl);
 		return nullptr;
@@ -928,7 +928,7 @@ Session* clientStart(SOCKET s, const char* verifyName, const Config* conf, unsig
 		}
 	}
 	HandshakeTimeout guard(s, timeoutSec ? timeoutSec : 30);
-	return finish(ssl, SSL_connect(ssl), "WireTls: handshake with the server failed", err);
+	return finish(ssl, SSL_connect(ssl), "Tls: handshake with the server failed", err);
 }
 
 #endif
@@ -973,13 +973,13 @@ Session* serverStart(SOCKET s, const Config* conf, unsigned timeoutSec, string& 
 	SSL* ssl = SSL_new(ctx);
 	if (!ssl || !bindSocket(ssl, s))
 	{
-		err = sslErrors("WireTls: SSL_new");
+		err = sslErrors("Tls: SSL_new");
 		if (ssl)
 			SSL_free(ssl);
 		return nullptr;
 	}
 	HandshakeTimeout guard(s, timeoutSec ? timeoutSec : 30);
-	return finish(ssl, SSL_accept(ssl), "WireTls: handshake with the client failed", err);
+	return finish(ssl, SSL_accept(ssl), "Tls: handshake with the client failed", err);
 }
 
 #endif
@@ -1014,7 +1014,7 @@ Session* serverBegin(SOCKET s, const Config* conf, string& err)
 	SSL* ssl = SSL_new(ctx);
 	if (!ssl || !bindSocket(ssl, s))
 	{
-		err = sslErrors("WireTls: SSL_new");
+		err = sslErrors("Tls: SSL_new");
 		if (ssl)
 			SSL_free(ssl);
 		return nullptr;
@@ -1052,7 +1052,7 @@ Step serverStep(Session* t, string& err)
 	if (e == SSL_ERROR_WANT_READ || e == SSL_ERROR_WANT_WRITE)
 		return STEP_WAIT;
 	const long verify = SSL_get_verify_result(t->ssl);
-	err = sslErrors("WireTls: handshake with the client failed");
+	err = sslErrors("Tls: handshake with the client failed");
 	if (verify != X509_V_OK)
 	{
 		err += "; certificate: ";
@@ -1211,7 +1211,7 @@ void release(Session*& t)
 
 namespace
 {
-	const char* const NO_TLS = "WireTls: this Firebird was built without OpenSSL; TLS is not available";
+	const char* const NO_TLS = "Tls: this Firebird was built without OpenSSL; TLS is not available";
 }
 
 Session* clientStart(SOCKET, const char*, const Config*, unsigned, string& err, const char*)
@@ -1276,4 +1276,4 @@ void release(Session*& t)
 
 #endif // HAVE_OPENSSL_SSL_H
 
-} // namespace WireTls
+} // namespace Tls

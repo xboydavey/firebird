@@ -344,7 +344,7 @@ void Service::getOptions(ClumpletReader& spb)
 			svc_utf8 = true;
 			break;
 
-		case isc_spb_tls_user:		// WireTls: the verified client certificate's Common Name (remote server only)
+		case isc_spb_tls_user:		// Tls: the verified client certificate's Common Name (remote server only)
 			spb.getString(svc_tls_user);
 			break;
 		}
@@ -631,7 +631,7 @@ void Service::fillDpb(ClumpletWriter& dpb)
 	{
 		dpb.insertInt(isc_dpb_process_id, svc_remote_pid);
 	}
-	// WireTls: the service's own attachment (gbak, gfix, ... inside the server) carries the client's address, so
+	// Tls: the service's own attachment (gbak, gfix, ... inside the server) carries the client's address, so
 	// it is checked as a network login: it must carry the certificate's user too -- the one this service verified (only the
 	// server sets this item: a client's own copy is removed before the service starts)
 	if (svc_tls_user.hasData())
@@ -802,7 +802,7 @@ Service::Service(const TEXT* service_name, USHORT spb_length, const UCHAR* spb_d
 				Arg::Num(svc_username.length()) << Arg::Num(USERNAME_LENGTH));
 		}
 
-		// WireTls, TlsCertificateUser = Match: as for a database login -- a network login to the services manager
+		// Tls, TlsCertificateUser = Match: as for a database login -- a network login to the services manager
 		// must come with a client certificate that names this user
 		if (svc_network_protocol.hasData() && Config::getDefaultConfig()->getTlsCertificateUserMatch())
 		{
@@ -815,7 +815,7 @@ Service::Service(const TEXT* service_name, USHORT spb_length, const UCHAR* spb_d
 					why = "no client certificate";
 				else
 					why.printf("the client certificate is for %s", svc_tls_user.c_str());
-				gds__log("WireTls: services manager login refused for %s from %s: TlsCertificateUser = Match and %s",
+				gds__log("Tls: services manager login refused for %s from %s: TlsCertificateUser = Match and %s",
 					svc_username.c_str(), svc_remote_address.c_str(), why.c_str());
 				status_exception::raise(Arg::Gds(isc_service_att_err) << Arg::Gds(isc_login) << Arg::Gds(isc_random) <<
 					"TlsCertificateUser = Match: the login must be the user named in the client certificate");

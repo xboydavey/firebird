@@ -1119,7 +1119,7 @@ namespace Jrd
 		string	dpb_remote_address;
 		string	dpb_remote_host;
 		string	dpb_remote_os_user;
-		string	dpb_tls_subject;	// WireTls: the verified client certificate (remote server only)
+		string	dpb_tls_subject;	// Tls: the verified client certificate (remote server only)
 		string	dpb_tls_issuer;
 		string	dpb_tls_serial;
 		string	dpb_tls_user;		// its Common Name: the login it stands for
@@ -8723,7 +8723,7 @@ static void getUserInfo(UserId& user, const DatabaseOptions& options, const char
 														 << Arg::Num(USERNAME_LENGTH));
 	}
 
-	// WireTls, TlsCertificateUser = Match: a network login must come with a client certificate that names this
+	// Tls, TlsCertificateUser = Match: a network login must come with a client certificate that names this
 	// user (its Common Name), so a password alone -- or another user's certificate -- does not let anyone in
 	if (config && (*config)->getTlsCertificateUserMatch() && options.dpb_network_protocol.hasData() &&
 		!fb_utils::bootBuild())
@@ -8737,7 +8737,7 @@ static void getUserInfo(UserId& user, const DatabaseOptions& options, const char
 				why = "no client certificate";
 			else
 				why.printf("the client certificate is for %s", options.dpb_tls_user.c_str());
-			gds__log("WireTls: login refused for %s from %s, database %s: TlsCertificateUser = Match and %s",
+			gds__log("Tls: login refused for %s from %s, database %s: TlsCertificateUser = Match and %s",
 				name.c_str(), options.dpb_remote_address.c_str(), aliasName, why.c_str());
 			(Arg::Gds(isc_login) << Arg::Gds(isc_random) <<
 				"TlsCertificateUser = Match: the login must be the user named in the client certificate").raise();

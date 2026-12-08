@@ -40,7 +40,7 @@
 #include "../common/file_params.h"
 #endif
 #include "../remote/remote.h"
-#include "../remote/wire_tls.h"
+#include "../remote/tls.h"
 #include "../common/file_params.h"
 #include "../common/ThreadStart.h"
 #include "../common/classes/timestamp.h"
@@ -2465,7 +2465,7 @@ static void addClumplets(ClumpletWriter* dpb_buffer,
 			dpb_buffer->moveNext();
 	}
 
-	// WireTls: the verified client certificate. Only this server may say who the certificate names -- remove any
+	// Tls: the verified client certificate. Only this server may say who the certificate names -- remove any
 	// such item a client sent, then add the one from this connection's TLS session (if it carries a certificate).
 	static_assert(isc_dpb_tls_subject == isc_spb_tls_subject && isc_dpb_tls_issuer == isc_spb_tls_issuer &&
 		isc_dpb_tls_serial == isc_spb_tls_serial && isc_dpb_tls_user == isc_spb_tls_user,
@@ -2477,7 +2477,7 @@ static void addClumplets(ClumpletWriter* dpb_buffer,
 	if (port->port_tls_state == PORT_TLS_ACTIVE)
 	{
 		string subject, issuer, serial, user;
-		if (WireTls::peerIdentity(port->port_tls, subject, issuer, serial, user))
+		if (Tls::peerIdentity(port->port_tls, subject, issuer, serial, user))
 		{
 			// a clumplet holds at most 255 bytes; a longer name is cut (the user name is far shorter)
 			const string* const values[] = {&subject, &issuer, &serial, &user};

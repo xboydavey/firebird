@@ -14,7 +14,7 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\..\src\remote\wire_tls.cpp">
+    <ClCompile Include="..\..\..\src\remote\tls.cpp">
       <Filter>Source files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\src\remote\inet.cpp">

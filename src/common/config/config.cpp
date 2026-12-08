@@ -392,14 +392,14 @@ void Config::checkValues()
 		}
 	}
 
-	strVal = values[KEY_WIRE_TLS].strVal;
+	strVal = values[KEY_TLS].strVal;
 	if (strVal)
 	{
-		NoCaseString wireTls(strVal);
-		if (wireTls != "DISABLED" && wireTls != "ENABLED" && wireTls != "REQUIRED")
+		NoCaseString tlsMode(strVal);
+		if (tlsMode != "DISABLED" && tlsMode != "ENABLED" && tlsMode != "REQUIRED")
 		{
 			// user-provided value is invalid - fail to default
-			values[KEY_WIRE_TLS] = defaults[KEY_WIRE_TLS];
+			values[KEY_TLS] = defaults[KEY_TLS];
 		}
 	}
 
@@ -746,21 +746,21 @@ int Config::getWireCrypt(WireCryptMode wcMode) const
 	return wcMode == WC_CLIENT ? WIRE_CRYPT_ENABLED : WIRE_CRYPT_REQUIRED;
 }
 
-int Config::getWireTls() const
+int Config::getTls() const
 {
-	DECLARE_PER_DB_KEY(KEY_WIRE_TLS);
+	DECLARE_PER_DB_KEY(KEY_TLS);
 
 	const char* wt = getStr(key);
 	if (wt)
 	{
-		NoCaseString wireTls(wt);
-		if (wireTls == "ENABLED")
-			return WIRE_TLS_ENABLED;
-		if (wireTls == "REQUIRED")
-			return WIRE_TLS_REQUIRED;
+		NoCaseString tlsMode(wt);
+		if (tlsMode == "ENABLED")
+			return TLS_ENABLED;
+		if (tlsMode == "REQUIRED")
+			return TLS_REQUIRED;
 	}
 
-	return WIRE_TLS_DISABLED;
+	return TLS_DISABLED;
 }
 
 bool Config::getTlsClientCertificateRequired() const

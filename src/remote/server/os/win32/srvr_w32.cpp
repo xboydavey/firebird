@@ -294,7 +294,7 @@ int WINAPI WinMain(HINSTANCE hThisInst, HINSTANCE /*hPrevInst*/, LPSTR lpszArgs,
 					port = NULL;
 				}
 			}
-			else if ((server_flag & SRVR_xnet) && Config::getDefaultConfig()->getWireTls() != WIRE_TLS_REQUIRED)
+			else if (server_flag & SRVR_xnet)
 				port = XNET_reconnect((ULONG_PTR) connection_handle);
 
 			if (port)
@@ -517,14 +517,6 @@ static THREAD_ENTRY_DECLARE start_connections_thread(THREAD_ENTRY_PARAM)
 		{
 			iscLogException("INET: can't start listener thread", ex);
 		}
-	}
-
-	// XNET (local shared memory) cannot carry TLS -- with WireTls = Required its listener is not started, so
-	// a local client cannot bypass TLS and the client certificate check (the service command line need not say -i)
-	if ((server_flag & SRVR_xnet) && Config::getDefaultConfig()->getWireTls() == WIRE_TLS_REQUIRED)
-	{
-		server_flag &= ~SRVR_xnet;
-		gds__log("WireTls = Required -- XNET (local shared memory) connections are not accepted: they cannot use TLS");
 	}
 
 	if (server_flag & SRVR_xnet)

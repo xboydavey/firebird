@@ -102,7 +102,7 @@ const int INET_RETRY_CALL = 5;
 #include "../remote/remote.h"
 #include "../remote/SockAddr.h"
 #include "ibase.h"
-#include "../remote/wire_tls.h"
+#include "../remote/tls.h"
 #include "../remote/inet_proto.h"
 #include "../remote/proto_proto.h"
 #include "../remote/remot_proto.h"
@@ -318,7 +318,7 @@ public:
 		port = slct_port;
 		if (!slct_port)
 			return SEL_NO_DATA;
-		if (WireTls::pending(slct_port->port_tls))
+		if (Tls::pending(slct_port->port_tls))
 		{
 			slct_port = slct_port->port_next;
 			return SEL_READY;
@@ -342,7 +342,7 @@ public:
 
 	HandleState ok(const rem_port* port)
 	{
-		if (WireTls::pending(port->port_tls))
+		if (Tls::pending(port->port_tls))
 			return SEL_READY;
 #ifdef WIRE_COMPRESS_SUPPORT
 		if (port->port_z_data)
@@ -1555,7 +1555,7 @@ static rem_port* aux_connect(rem_port* port, PACKET* packet)
 			// and SSL_accept then waits for records that never come (a client that sends its TLS 1.3 change cipher
 			// spec early -- Bouncy Castle -- hit this every time).
 			string err;
-			port->port_tls = WireTls::serverStart(n, port->getPortConfig(), port->port_connect_timeout, err);
+			port->port_tls = Tls::serverStart(n, port->getPortConfig(), port->port_connect_timeout, err);
 			port->port_handle = n;
 			get_peer_info(port);
 			if (!port->port_tls)
@@ -1626,12 +1626,12 @@ static rem_port* aux_connect(rem_port* port, PACKET* packet)
 	new_port->port_peer_name = port->port_peer_name;
 	get_peer_info(new_port);
 
-	// WireTls: the event channel is TLS exactly when the main connection is
+	// Tls: the event channel is TLS exactly when the main connection is
 	new_port->port_tls_state = PORT_TLS_PLAIN;
 	if (port->port_tls)
 	{
 		string err;
-		new_port->port_tls = WireTls::clientStart(n, port->port_peer_name.c_str(), port->getPortConfig(),
+		new_port->port_tls = Tls::clientStart(n, port->port_peer_name.c_str(), port->getPortConfig(),
 			port->port_connect_timeout, err, port->port_tls_user.c_str());
 		if (!new_port->port_tls)
 		{
@@ -1716,7 +1716,7 @@ static rem_port* aux_request( rem_port* port, PACKET* packet)
 
 	new_port->port_server_flags = port->port_server_flags;
 	new_port->port_channel = (int) n;
-	// WireTls: the event channel is TLS exactly when the main connection is (no separate negotiation, no downgrade)
+	// Tls: the event channel is TLS exactly when the main connection is (no separate negotiation, no downgrade)
 	new_port->port_tls_state = port->port_tls ? PORT_TLS_ACTIVE : PORT_TLS_PLAIN;
 
 	P_RESP* response = &packet->p_resp;
@@ -1812,7 +1812,7 @@ static void disconnect(rem_port* port)
 	}
 
 	if (port->port_tls_state == PORT_TLS_ACTIVE)
-		WireTls::notifyClose(port->port_tls);	// close_notify; the session is freed with the port
+		Tls::notifyClose(port->port_tls);	// close_notify; the session is freed with the port
 
 	if (port->port_handle != INVALID_SOCKET)
 	{
@@ -2174,7 +2174,7 @@ static bool select_multi(rem_port* main_port, UCHAR* buffer, SSHORT bufsize, SSH
 		}
 		if (port)
 		{
-			// a new connection (WireTls): its first byte and the TLS handshake advance here as bytes arrive, so one
+			// a new connection (Tls): its first byte and the TLS handshake advance here as bytes arrive, so one
 			// slow or stalled client never holds up the others
 			if ((port->port_flags & PORT_server) &&
 				(port->port_tls_state == PORT_TLS_UNDECIDED || port->port_tls_state == PORT_TLS_HANDSHAKE ||
@@ -2410,7 +2410,7 @@ static bool select_wait( rem_port* main_port, Select* selct)
 					{
 						selct->set(port->port_handle);
 						found = true;
-						if (WireTls::pending(port->port_tls))
+						if (Tls::pending(port->port_tls))
 							tlsBuffered = true;
 					}
 				}
@@ -3076,7 +3076,7 @@ static bool packet_receive(rem_port* port, UCHAR* buffer, SSHORT buffer_length, 
 		return false;
 	}
 
-	// A new server connection: TLS or plain, from its first byte (WireTls). The SuperServer listener decides in
+	// A new server connection: TLS or plain, from its first byte (Tls). The SuperServer listener decides in
 	// select_multi() without waiting (tls_server_step); here only a process / thread per connection (blocking is fine)
 	if (port->port_tls_state == PORT_TLS_HANDSHAKE || port->port_tls_state == PORT_TLS_REFUSED)
 		return false;
@@ -3105,7 +3105,7 @@ static bool packet_receive(rem_port* port, UCHAR* buffer, SSHORT buffer_length, 
 		// Don't send op_dummy packets on aux port; the server won't
 		// read them because it only writes to aux ports.
 
-		if (!(port->port_flags & PORT_async) && !WireTls::pending(port->port_tls))
+		if (!(port->port_flags & PORT_async) && !Tls::pending(port->port_tls))
 		{
 			Select slct;
 			slct.set(ph);
@@ -3160,7 +3160,7 @@ static bool packet_receive(rem_port* port, UCHAR* buffer, SSHORT buffer_length, 
 			}
 		}
 
-		n = port->port_tls ? WireTls::recv(port->port_tls, buffer, buffer_length) :
+		n = port->port_tls ? Tls::recv(port->port_tls, buffer, buffer_length) :
 			recv(port->port_handle, reinterpret_cast<char*>(buffer), buffer_length, 0);
 		inetErrNo = INET_ERRNO;
 
@@ -3268,7 +3268,7 @@ static bool packet_send( rem_port* port, const SCHAR* buffer, SSHORT buffer_leng
 			fflush(stdout);
 		}
 #endif
-		SSHORT n = port->port_tls ? WireTls::send(port->port_tls, data, length) :
+		SSHORT n = port->port_tls ? Tls::send(port->port_tls, data, length) :
 			send(port->port_handle, data, length, FB_SEND_FLAGS);
 #if COMPRESS_DEBUG > 1
 		fprintf(stderr, "send(%d, %p, %d, FB_SEND_FLAGS) == %d\n", port->port_handle, data, length, n);
@@ -3525,22 +3525,22 @@ static bool tls_client(rem_port* port, const string& host, const addrinfo* pai)
  **************************************
  *
  * Functional description
- *	A client socket has just connected: start TLS as WireTls says.
+ *	A client socket has just connected: start TLS as Tls says.
  *	Disabled: plain.  Required: TLS or an error naming the reason.
  *	Enabled: TLS; if the server does not answer TLS, a fresh plain
- *	connection to the same address (servers without WireTls).
+ *	connection to the same address (servers without Tls).
  *	Returns false when no usable connection is left on this address.
  *
  **************************************/
 	const RefPtr<const Config> conf(port->getPortConfig());
-	const int mode = conf->getWireTls();
+	const int mode = conf->getTls();
 	port->port_tls_state = PORT_TLS_PLAIN;
-	if (mode == WIRE_TLS_DISABLED)
+	if (mode == TLS_DISABLED)
 		return true;
 
 	string err;
-	port->port_tls_user = WireTls::getConnectUser();		// the login INET_analyze is connecting (per-login certificates)
-	port->port_tls = WireTls::clientStart(port->port_handle, host.c_str(), conf, port->port_connect_timeout, err,
+	port->port_tls_user = Tls::getConnectUser();		// the login INET_analyze is connecting (per-login certificates)
+	port->port_tls = Tls::clientStart(port->port_handle, host.c_str(), conf, port->port_connect_timeout, err,
 		port->port_tls_user.c_str());
 	if (port->port_tls)
 	{
@@ -3550,7 +3550,7 @@ static bool tls_client(rem_port* port, const string& host, const addrinfo* pai)
 
 	gds__log("INET/tls_client: %s (server %s)", err.c_str(), host.c_str());
 	SOCLOSE(port->port_handle);
-	if (mode == WIRE_TLS_REQUIRED)
+	if (mode == TLS_REQUIRED)
 		inet_gen_error(true, port, Arg::Gds(isc_net_connect_err) << Arg::Gds(isc_random) << Arg::Str(err));
 
 	port->port_handle = os_utils::socket(pai->ai_family, pai->ai_socktype, pai->ai_protocol);
@@ -3579,8 +3579,8 @@ static bool tls_server(rem_port* port)
  *
  **************************************/
 	const RefPtr<const Config> conf(port->getPortConfig());
-	const int mode = conf->getWireTls();
-	if (mode == WIRE_TLS_DISABLED)
+	const int mode = conf->getTls();
+	if (mode == TLS_DISABLED)
 	{
 		port->port_tls_state = PORT_TLS_PLAIN;
 		return true;
@@ -3588,12 +3588,12 @@ static bool tls_server(rem_port* port)
 	if (port->port_address.isEmpty())
 		get_peer_info(port);	// the client's address for the log lines below (before op_connect has filled it)
 
-	switch (WireTls::peekFirst(port->port_handle, port->port_connect_timeout))
+	switch (Tls::peekFirst(port->port_handle, port->port_connect_timeout))
 	{
-	case WireTls::FIRST_PLAIN:
-		if (mode == WIRE_TLS_REQUIRED)
+	case Tls::FIRST_PLAIN:
+		if (mode == TLS_REQUIRED)
 		{
-			gds__log("INET/tls_server: plain connection from %s refused (WireTls = Required)",
+			gds__log("INET/tls_server: plain connection from %s refused (Tls = Required)",
 				port->port_address.c_str());
 			port->port_tls_state = PORT_TLS_REFUSED;	// later reads on this port drop it without a second log line
 			return false;
@@ -3601,10 +3601,10 @@ static bool tls_server(rem_port* port)
 		port->port_tls_state = PORT_TLS_PLAIN;
 		return true;
 
-	case WireTls::FIRST_TLS:
+	case Tls::FIRST_TLS:
 	{
 		string err;
-		port->port_tls = WireTls::serverStart(port->port_handle, conf, port->port_connect_timeout, err);
+		port->port_tls = Tls::serverStart(port->port_handle, conf, port->port_connect_timeout, err);
 		if (!port->port_tls)
 		{
 			gds__log("INET/tls_server: %s (client %s)", err.c_str(), port->port_address.c_str());
@@ -3639,8 +3639,8 @@ static TlsStep tls_server_step(rem_port* port)
 	const RefPtr<const Config> conf(port->getPortConfig());
 	if (port->port_tls_state == PORT_TLS_UNDECIDED)
 	{
-		const int mode = conf->getWireTls();
-		if (mode == WIRE_TLS_DISABLED)
+		const int mode = conf->getTls();
+		if (mode == TLS_DISABLED)
 		{
 			port->port_tls_state = PORT_TLS_PLAIN;
 			return TLS_STEP_READ;
@@ -3648,22 +3648,22 @@ static TlsStep tls_server_step(rem_port* port)
 		if (port->port_address.isEmpty())
 			get_peer_info(port);	// the client's address for the log lines below
 
-		switch (WireTls::peekNow(port->port_handle))
+		switch (Tls::peekNow(port->port_handle))
 		{
-		case WireTls::FIRST_PLAIN:
-			if (mode == WIRE_TLS_REQUIRED)
+		case Tls::FIRST_PLAIN:
+			if (mode == TLS_REQUIRED)
 			{
-				gds__log("INET/tls_server: plain connection from %s refused (WireTls = Required)",
+				gds__log("INET/tls_server: plain connection from %s refused (Tls = Required)",
 					port->port_address.c_str());
 				return TLS_STEP_DROP;
 			}
 			port->port_tls_state = PORT_TLS_PLAIN;
 			return TLS_STEP_READ;
 
-		case WireTls::FIRST_TLS:
+		case Tls::FIRST_TLS:
 		{
 			string err;
-			port->port_tls = WireTls::serverBegin(port->port_handle, conf, err);
+			port->port_tls = Tls::serverBegin(port->port_handle, conf, err);
 			if (!port->port_tls)
 			{
 				gds__log("INET/tls_server: %s (client %s)", err.c_str(), port->port_address.c_str());
@@ -3679,18 +3679,18 @@ static TlsStep tls_server_step(rem_port* port)
 	}
 
 	string err;
-	switch (WireTls::serverStep(port->port_tls, err))
+	switch (Tls::serverStep(port->port_tls, err))
 	{
-	case WireTls::STEP_DONE:
+	case Tls::STEP_DONE:
 		port->port_tls_state = PORT_TLS_ACTIVE;
 		return TLS_STEP_CONTINUE;	// op_connect comes next, readable (or pending in the session) as it arrives
 
-	case WireTls::STEP_WAIT:
+	case Tls::STEP_WAIT:
 		return TLS_STEP_CONTINUE;
 
 	default:
 		gds__log("INET/tls_server: %s (client %s)", err.c_str(), port->port_address.c_str());
-		WireTls::release(port->port_tls);	// nobody else uses the port yet; the socket closes with it
+		Tls::release(port->port_tls);	// nobody else uses the port yet; the socket closes with it
 		port->port_tls_state = PORT_TLS_PLAIN;
 		return TLS_STEP_DROP;
 	}

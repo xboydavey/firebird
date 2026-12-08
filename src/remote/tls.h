@@ -1,7 +1,7 @@
 /*
  *	PROGRAM:	Remote interface
- *	MODULE:		wire_tls.h
- *	DESCRIPTION:	Native TLS under the wire protocol (WireTls = Disabled | Enabled | Required).
+ *	MODULE:		tls.h
+ *	DESCRIPTION:	Native TLS under the wire protocol (Tls = Disabled | Enabled | Required).
  *
  *  The contents of this file are subject to the Initial
  *  Developer's Public License Version 1.0 (the "License");
@@ -17,12 +17,12 @@
  *  How it works
  *  ------------
  *  TLS runs between the socket and the existing wire protocol: packet_send() / packet_receive() in inet.cpp call
- *  WireTls::send() / WireTls::recv() instead of ::send() / ::recv() when the port has a TLS session. Everything above
+ *  Tls::send() / Tls::recv() instead of ::send() / ::recv() when the port has a TLS session. Everything above
  *  (XDR, compression, the wire-crypt plugins, authentication) is unchanged.
  *
  *  No protocol change is needed to tell TLS from plain on one port: every wire-protocol connection starts with the
  *  4-byte op_connect (first byte 0x00); every TLS connection starts with a handshake record (first byte 0x16). The
- *  server peeks one byte of a new connection and starts TLS or continues plain, as WireTls allows.
+ *  server peeks one byte of a new connection and starts TLS or continues plain, as Tls allows.
  *
  *  OpenSSL 3 is used through its public API only, unmodified; with the OpenSSL FIPS provider configured
  *  (openssl.cnf), every algorithm comes from the validated module.
@@ -32,8 +32,8 @@
  *  reason. The OpenSSL headers are optional at build time (HAVE_OPENSSL_SSL_H): without them there is no TLS.
  */
 
-#ifndef REMOTE_WIRE_TLS_H
-#define REMOTE_WIRE_TLS_H
+#ifndef REMOTE_TLS_H
+#define REMOTE_TLS_H
 
 #include "../common/classes/fb_string.h"
 
@@ -45,7 +45,7 @@ typedef int SOCKET;
 
 namespace Firebird { class Config; }
 
-namespace WireTls {
+namespace Tls {
 
 struct Session;		// one TLS connection (opaque)
 
@@ -103,6 +103,6 @@ void notifyClose(Session* t);
 // may already belong to a newer connection
 void release(Session*& t);
 
-} // namespace WireTls
+} // namespace Tls
 
-#endif // REMOTE_WIRE_TLS_H
+#endif // REMOTE_TLS_H

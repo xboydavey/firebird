@@ -1,7 +1,7 @@
 /*
  *	PROGRAM:	Firebird remote protocol
- *	MODULE:		WireTlsTest.cpp
- *	DESCRIPTION:	Unit tests of the TLS layer under the wire protocol (remote/wire_tls.cpp)
+ *	MODULE:		TlsTest.cpp
+ *	DESCRIPTION:	Unit tests of the TLS layer under the wire protocol (remote/tls.cpp)
  *
  *  The contents of this file are subject to the Initial
  *  Developer's Public License Version 1.0 (the "License");
@@ -26,9 +26,9 @@
 #ifndef WIN_NT	// the socketpair harness is POSIX; the TLS code itself is shared with Windows
 
 #include "firebird.h"
-#ifdef HAVE_WIRE_TLS_TESTS	// OpenSSL headers found and not a cross build (the tests link OpenSSL to make certificates)
+#ifdef HAVE_TLS_TESTS	// OpenSSL headers found and not a cross build (the tests link OpenSSL to make certificates)
 #include "boost/test/unit_test.hpp"
-#include "../remote/wire_tls.h"
+#include "../remote/tls.h"
 #include "../common/config/config.h"
 #include "../common/config/config_file.h"
 
@@ -87,7 +87,7 @@ Issued issue(const char* cn, const Issued* issuer, long serial, const char* eku,
 	X509_gmtime_adj(X509_getm_notAfter(r.cert), 86400L);
 	X509_set_pubkey(r.cert, r.key);
 	X509_NAME* name = X509_get_subject_name(r.cert);
-	X509_NAME_add_entry_by_txt(name, "O", MBSTRING_ASC, (const unsigned char*) "WireTls test", -1, -1, 0);
+	X509_NAME_add_entry_by_txt(name, "O", MBSTRING_ASC, (const unsigned char*) "Tls test", -1, -1, 0);
 	X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char*) cn, -1, -1, 0);
 	X509* signerCert = issuer ? issuer->cert : r.cert;
 	X509_set_issuer_name(r.cert, X509_get_subject_name(signerCert));
@@ -130,7 +130,7 @@ struct Pki
 
 	Pki()
 	{
-		char tmpl[] = "/tmp/wiretls_test_XXXXXX";
+		char tmpl[] = "/tmp/tls_test_XXXXXX";
 		BOOST_REQUIRE(mkdtemp(tmpl));
 		dir = tmpl;
 		// the TLS layer looks for its OpenSSL configuration under the Firebird root; common_test has no master
@@ -163,7 +163,7 @@ struct Pki
 	{
 		const std::string cmd = "rm -rf '" + dir + "'";
 		if (system(cmd.c_str()) != 0)
-			fprintf(stderr, "WireTlsTest: could not remove %s\n", dir.c_str());
+			fprintf(stderr, "TlsTest: could not remove %s\n", dir.c_str());
 	}
 
 	std::string path(const char* name) const
@@ -188,7 +188,7 @@ RefPtr<const Config> makeConfig(const std::string& text)
 
 std::string serverConf(const char* extra = "")
 {
-	return "WireTls = Required\n"
+	return "Tls = Required\n"
 		"TlsCertificateFile = " + pki().path("server.pem") + "\n"
 		"TlsKeyFile = " + pki().path("server.key") + "\n" + extra;
 }
@@ -197,8 +197,8 @@ std::string serverConf(const char* extra = "")
 
 struct TlsPair
 {
-	WireTls::Session* client = nullptr;
-	WireTls::Session* server = nullptr;
+	Tls::Session* client = nullptr;
+	Tls::Session* server = nullptr;
 	string clientErr, serverErr;
 	int fd[2] = {-1, -1};
 
@@ -209,8 +209,8 @@ struct TlsPair
 		RefPtr<const Config> sc = makeConfig(srvText);
 		RefPtr<const Config> cc = makeConfig(cliText);
 
-		std::thread srv([&] { server = WireTls::serverStart(fd[1], sc, 10, serverErr); });
-		client = WireTls::clientStart(fd[0], verifyName, cc, 10, clientErr, user);
+		std::thread srv([&] { server = Tls::serverStart(fd[1], sc, 10, serverErr); });
+		client = Tls::clientStart(fd[0], verifyName, cc, 10, clientErr, user);
 		if (!client)
 			shutdown(fd[0], SHUT_RDWR);			// the server must not wait for a client that gave up
 		srv.join();
@@ -220,10 +220,10 @@ struct TlsPair
 	{
 		// as the wire layer ends a connection (inet.cpp): close_notify, then free. A session whose connection ended
 		// without close_notify is not resumable (OpenSSL), so SessionResumptionTest depends on this order.
-		WireTls::notifyClose(client);
-		WireTls::notifyClose(server);
-		WireTls::release(client);
-		WireTls::release(server);
+		Tls::notifyClose(client);
+		Tls::notifyClose(server);
+		Tls::release(client);
+		Tls::release(server);
 		for (int f : fd)
 		{
 			if (f >= 0)
@@ -241,7 +241,7 @@ struct TlsPair
 
 
 BOOST_AUTO_TEST_SUITE(RemoteSuite)
-BOOST_AUTO_TEST_SUITE(WireTlsSuite)
+BOOST_AUTO_TEST_SUITE(TlsSuite)
 
 // the server tells a TLS client from a plain one by the first byte
 BOOST_AUTO_TEST_CASE(FirstByteTest)
@@ -251,62 +251,62 @@ BOOST_AUTO_TEST_CASE(FirstByteTest)
 
 	const unsigned char clientHello = 0x16;
 	BOOST_REQUIRE(write(fd[0], &clientHello, 1) == 1);
-	BOOST_CHECK_EQUAL(WireTls::peekFirst(fd[1], 2), WireTls::FIRST_TLS);
-	BOOST_CHECK_EQUAL(WireTls::peekFirst(fd[1], 2), WireTls::FIRST_TLS);	// a peek consumes nothing
+	BOOST_CHECK_EQUAL(Tls::peekFirst(fd[1], 2), Tls::FIRST_TLS);
+	BOOST_CHECK_EQUAL(Tls::peekFirst(fd[1], 2), Tls::FIRST_TLS);	// a peek consumes nothing
 
 	unsigned char b;
 	BOOST_REQUIRE(read(fd[1], &b, 1) == 1);
 	const unsigned char opConnect[4] = {0, 0, 0, 1};
 	BOOST_REQUIRE(write(fd[0], opConnect, sizeof(opConnect)) == sizeof(opConnect));
-	BOOST_CHECK_EQUAL(WireTls::peekFirst(fd[1], 2), WireTls::FIRST_PLAIN);
+	BOOST_CHECK_EQUAL(Tls::peekFirst(fd[1], 2), Tls::FIRST_PLAIN);
 
 	unsigned char buf[4];
 	BOOST_REQUIRE(read(fd[1], buf, sizeof(buf)) == sizeof(buf));
 	close(fd[0]);
-	BOOST_CHECK_EQUAL(WireTls::peekFirst(fd[1], 2), WireTls::FIRST_NONE);	// peer gone
+	BOOST_CHECK_EQUAL(Tls::peekFirst(fd[1], 2), Tls::FIRST_NONE);	// peer gone
 	close(fd[1]);
 }
 
 // handshake, then data both ways
 BOOST_AUTO_TEST_CASE(HandshakeAndDataTest)
 {
-	TlsPair p(serverConf(), "WireTls = Required\nTlsCaFile = " + pki().path("ca.pem") + "\n");
+	TlsPair p(serverConf(), "Tls = Required\nTlsCaFile = " + pki().path("ca.pem") + "\n");
 	BOOST_REQUIRE_MESSAGE(p.connected(), "client: " << p.clientErr.c_str() << " server: " << p.serverErr.c_str());
 
 	const char ping[] = "op_connect";
-	BOOST_REQUIRE_EQUAL(WireTls::send(p.client, ping, sizeof(ping)), (int) sizeof(ping));
+	BOOST_REQUIRE_EQUAL(Tls::send(p.client, ping, sizeof(ping)), (int) sizeof(ping));
 	char buf[64] = {0};
-	BOOST_REQUIRE_EQUAL(WireTls::recv(p.server, buf, sizeof(buf)), (int) sizeof(ping));
+	BOOST_REQUIRE_EQUAL(Tls::recv(p.server, buf, sizeof(buf)), (int) sizeof(ping));
 	BOOST_CHECK_EQUAL(buf, ping);
-	BOOST_CHECK(!WireTls::pending(p.server));
+	BOOST_CHECK(!Tls::pending(p.server));
 
 	const char pong[] = "op_accept";
-	BOOST_REQUIRE_EQUAL(WireTls::send(p.server, pong, sizeof(pong)), (int) sizeof(pong));
+	BOOST_REQUIRE_EQUAL(Tls::send(p.server, pong, sizeof(pong)), (int) sizeof(pong));
 	memset(buf, 0, sizeof(buf));
-	BOOST_REQUIRE_EQUAL(WireTls::recv(p.client, buf, sizeof(buf)), (int) sizeof(pong));
+	BOOST_REQUIRE_EQUAL(Tls::recv(p.client, buf, sizeof(buf)), (int) sizeof(pong));
 	BOOST_CHECK_EQUAL(buf, pong);
 
-	BOOST_CHECK(!WireTls::describe(p.client).isEmpty());				// protocol + cipher, for the logs
+	BOOST_CHECK(!Tls::describe(p.client).isEmpty());				// protocol + cipher, for the logs
 	string subject, issuer, serial, user;
-	BOOST_CHECK(!WireTls::peerIdentity(p.server, subject, issuer, serial, user));	// no client certificate
+	BOOST_CHECK(!Tls::peerIdentity(p.server, subject, issuer, serial, user));	// no client certificate
 }
 
 // a client with TlsCaFile verifies the server's certificate and its host name
 BOOST_AUTO_TEST_CASE(ServerVerificationTest)
 {
 	{
-		TlsPair p(serverConf(), "WireTls = Required\nTlsCaFile = " + pki().path("ca.pem") + "\n", "otherhost");
+		TlsPair p(serverConf(), "Tls = Required\nTlsCaFile = " + pki().path("ca.pem") + "\n", "otherhost");
 		BOOST_CHECK(!p.client);
 		BOOST_CHECK(!p.clientErr.isEmpty());
 	}
 	{
-		TlsPair p(serverConf(), "WireTls = Required\nTlsCaFile = " + pki().path("other.pem") + "\n");
+		TlsPair p(serverConf(), "Tls = Required\nTlsCaFile = " + pki().path("other.pem") + "\n");
 		BOOST_CHECK(!p.client);
 		BOOST_CHECK(!p.clientErr.isEmpty());
 	}
 	{
 		// without TlsCaFile the connection is encrypted, the server is not verified
-		TlsPair p(serverConf(), "WireTls = Required\n", "otherhost");
+		TlsPair p(serverConf(), "Tls = Required\n", "otherhost");
 		BOOST_CHECK(p.connected());
 	}
 }
@@ -316,7 +316,7 @@ BOOST_AUTO_TEST_CASE(ClientCertificateRequiredTest)
 {
 	const std::string srv = serverConf(("TlsCaFile = " + pki().path("ca.pem") +
 		"\nTlsClientCertificate = Required\n").c_str());
-	const std::string cliBase = "WireTls = Required\nTlsCaFile = " + pki().path("ca.pem") + "\n";
+	const std::string cliBase = "Tls = Required\nTlsCaFile = " + pki().path("ca.pem") + "\n";
 	{
 		TlsPair p(srv, cliBase);
 		BOOST_CHECK(!p.connected());
@@ -331,7 +331,7 @@ BOOST_AUTO_TEST_CASE(ClientCertificateRequiredTest)
 			"\nTlsKeyFile = " + pki().path("alice.key") + "\n");
 		BOOST_REQUIRE_MESSAGE(p.connected(), "client: " << p.clientErr.c_str() << " server: " << p.serverErr.c_str());
 		string subject, issuer, serial, user;
-		BOOST_REQUIRE(WireTls::peerIdentity(p.server, subject, issuer, serial, user));
+		BOOST_REQUIRE(Tls::peerIdentity(p.server, subject, issuer, serial, user));
 		BOOST_CHECK_EQUAL(user.c_str(), "alice");
 		BOOST_CHECK(subject.find("CN=alice") != string::npos);
 		BOOST_CHECK(issuer.find("CN=Test CA") != string::npos);
@@ -344,13 +344,13 @@ BOOST_AUTO_TEST_CASE(PerLoginCertificateTest)
 {
 	const std::string srv = serverConf(("TlsCaFile = " + pki().path("ca.pem") +
 		"\nTlsClientCertificate = Required\n").c_str());
-	const std::string cli = "WireTls = Required\nTlsCaFile = " + pki().path("ca.pem") +
+	const std::string cli = "Tls = Required\nTlsCaFile = " + pki().path("ca.pem") +
 		"\nTlsCertificateFile = " + pki().dir + "/%u.pem\nTlsKeyFile = " + pki().dir + "/%u.key\n";
 
 	TlsPair p(srv, cli, "localhost", "ALICE");
 	BOOST_REQUIRE_MESSAGE(p.connected(), "client: " << p.clientErr.c_str() << " server: " << p.serverErr.c_str());
 	string subject, issuer, serial, user;
-	BOOST_REQUIRE(WireTls::peerIdentity(p.server, subject, issuer, serial, user));
+	BOOST_REQUIRE(Tls::peerIdentity(p.server, subject, issuer, serial, user));
 	BOOST_CHECK_EQUAL(user.c_str(), "alice");
 }
 
@@ -362,25 +362,25 @@ BOOST_AUTO_TEST_CASE(ServerOnlyCertificateNotPresentedTest)
 	TlsPair p(srv, serverConf(("TlsCaFile = " + pki().path("ca.pem") + "\n").c_str()));
 	BOOST_REQUIRE_MESSAGE(p.connected(), "client: " << p.clientErr.c_str() << " server: " << p.serverErr.c_str());
 	string subject, issuer, serial, user;
-	BOOST_CHECK(!WireTls::peerIdentity(p.server, subject, issuer, serial, user));
+	BOOST_CHECK(!Tls::peerIdentity(p.server, subject, issuer, serial, user));
 }
 
 // TlsMinVersion: TLS 1.3 by default; a TLS 1.2-only client is refused unless the server allows 1.2 (then AES-GCM only)
 BOOST_AUTO_TEST_CASE(MinVersionTest)
 {
 	{
-		TlsPair p(serverConf(), "WireTls = Required\nTlsCaFile = " + pki().path("ca.pem") + "\n");
+		TlsPair p(serverConf(), "Tls = Required\nTlsCaFile = " + pki().path("ca.pem") + "\n");
 		BOOST_REQUIRE_MESSAGE(p.connected(), "client: " << p.clientErr.c_str() << " server: " << p.serverErr.c_str());
-		BOOST_CHECK_MESSAGE(WireTls::describe(p.client).find("TLSv1.3") == 0, WireTls::describe(p.client).c_str());
+		BOOST_CHECK_MESSAGE(Tls::describe(p.client).find("TLSv1.3") == 0, Tls::describe(p.client).c_str());
 	}
 	for (const bool allow12 : {false, true})
 	{
 		int fd[2];
 		BOOST_REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, fd) == 0);
 		RefPtr<const Config> sc = makeConfig(serverConf(allow12 ? "TlsMinVersion = 1.2\n" : ""));
-		WireTls::Session* server = nullptr;
+		Tls::Session* server = nullptr;
 		string serverErr;
-		std::thread srv([&] { server = WireTls::serverStart(fd[1], sc, 10, serverErr); });
+		std::thread srv([&] { server = Tls::serverStart(fd[1], sc, 10, serverErr); });
 
 		SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());		// a client that speaks TLS 1.2 only
 		SSL_CTX_set_max_proto_version(ctx, TLS1_2_VERSION);
@@ -402,7 +402,7 @@ BOOST_AUTO_TEST_CASE(MinVersionTest)
 			BOOST_CHECK_MESSAGE(serverErr.find("TlsMinVersion") != string::npos, serverErr.c_str());
 		SSL_free(ssl);
 		SSL_CTX_free(ctx);
-		WireTls::release(server);
+		Tls::release(server);
 		close(fd[0]);
 		close(fd[1]);
 	}
@@ -417,39 +417,39 @@ BOOST_AUTO_TEST_CASE(SessionResumptionTest)
 	{
 		// the client receives the server's ticket with the first data it reads (TLS 1.3 sends it after the handshake)
 		const char pong[] = "op_accept";
-		BOOST_REQUIRE_EQUAL(WireTls::send(p.server, pong, sizeof(pong)), (int) sizeof(pong));
+		BOOST_REQUIRE_EQUAL(Tls::send(p.server, pong, sizeof(pong)), (int) sizeof(pong));
 		char buf[64] = {0};
 		int n;
-		while ((n = WireTls::recv(p.client, buf, sizeof(buf))) < 0 && errno == EINTR)
+		while ((n = Tls::recv(p.client, buf, sizeof(buf))) < 0 && errno == EINTR)
 			;
 		BOOST_REQUIRE_EQUAL(n, (int) sizeof(pong));
 	};
 	std::string first, second, third;
 	{
 		// the certificate names "localhost" only, so this server name needs a client without name checking
-		TlsPair p(serverConf(), "WireTls = Required\n", host);
+		TlsPair p(serverConf(), "Tls = Required\n", host);
 		BOOST_REQUIRE_MESSAGE(p.connected(), "client: " << p.clientErr.c_str() << " server: " << p.serverErr.c_str());
-		first = WireTls::describe(p.client).c_str();
+		first = Tls::describe(p.client).c_str();
 		exchange(p);
 	}
 	{
-		TlsPair p(serverConf(), "WireTls = Required\n", host);
+		TlsPair p(serverConf(), "Tls = Required\n", host);
 		BOOST_REQUIRE(p.connected());
-		second = WireTls::describe(p.client).c_str();
-		BOOST_CHECK(WireTls::describe(p.server).find("resumed") != string::npos);
+		second = Tls::describe(p.client).c_str();
+		BOOST_CHECK(Tls::describe(p.server).find("resumed") != string::npos);
 	}
 	{
-		TlsPair p(serverConf(), "WireTls = Required\n", host);	// the ticket was used and no new one was read
+		TlsPair p(serverConf(), "Tls = Required\n", host);	// the ticket was used and no new one was read
 		BOOST_REQUIRE(p.connected());
-		third = WireTls::describe(p.client).c_str();
+		third = Tls::describe(p.client).c_str();
 	}
 	BOOST_CHECK_MESSAGE(first.find("resumed") == std::string::npos, first);
 	BOOST_CHECK_MESSAGE(second.find("resumed") != std::string::npos, second);
 	BOOST_CHECK_MESSAGE(third.find("resumed") == std::string::npos, third);
 }
 
-BOOST_AUTO_TEST_SUITE_END()	// WireTlsSuite
+BOOST_AUTO_TEST_SUITE_END()	// TlsSuite
 BOOST_AUTO_TEST_SUITE_END()	// RemoteSuite
 
-#endif // HAVE_WIRE_TLS_TESTS
+#endif // HAVE_TLS_TESTS
 #endif // WIN_NT
